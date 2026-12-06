@@ -73,7 +73,7 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "Обновление списка версий...";
             var versions = await _launcher.GetAllVersionsAsync();
-            StatusText.Text = $"Список версий загружен: {versions.Count} версий.";
+            StatusText.Text = $"Список версий загружен: {versions.Count()} версий.";
         }
         catch (Exception ex)
         {
