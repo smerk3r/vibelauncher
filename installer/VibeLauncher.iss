@@ -47,7 +47,7 @@ begin
     exit;
   end;
 
-  if not Exec(ExpandConstant('{app}\\Uninstaller\\VibeLauncher.Uninstaller.exe'),
+  if not Exec(ExpandConstant('{app}\Uninstaller\VibeLauncher.Uninstaller.exe'),
     '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
   begin
     MsgBox('Не удалось открыть окно удаления VibeLauncher.', mbError, MB_OK);
