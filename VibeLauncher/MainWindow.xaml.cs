@@ -129,6 +129,7 @@ public partial class MainWindow : Window
     private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Локальные PNG-скины и предпросмотр.");
     private void SettingsNav_Click(object s, RoutedEventArgs e) => Navigate(5, "Настройки", "Параметры VibeLauncher.");
     private void HelpNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Помочь нам", "Поддержи VibeLauncher подпиской на наш Telegram-канал.");
+    private void UpdatesNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Обновления", "Следи за новостями и обновлениями VibeLauncher в Telegram.");
     private void HelpTelegram_Click(object sender, RoutedEventArgs e)
     {
         Process.Start(new ProcessStartInfo("https://t.me/vibecoderbaza") { UseShellExecute = true });
