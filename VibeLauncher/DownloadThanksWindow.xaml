@@ -1,0 +1,25 @@
+<Window x:Class="VibeLauncher.DownloadThanksWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="VibeLauncher" Width="560" Height="300"
+ WindowStartupLocation="CenterScreen" WindowStyle="None" ResizeMode="NoResize"
+ AllowsTransparency="True" Background="Transparent" ShowInTaskbar="False"
+ Opacity="0">
+ <Border CornerRadius="24" BorderBrush="#4C426D" BorderThickness="1" Background="#111622" Padding="34">
+  <Grid>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+    <TextBlock Text="◆" Foreground="#A98BFF" FontSize="25" Margin="0,0,10,0"/>
+    <TextBlock Text="VibeLauncher" FontSize="24" FontWeight="ExtraBold" Foreground="#F6F3FF"/>
+   </StackPanel>
+   <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+    <TextBlock Text="Спасибо, что скачал наш лаунчер!" FontSize="23" FontWeight="Bold"
+     Foreground="#FFFFFF" TextAlignment="Center" TextWrapping="Wrap" HorizontalAlignment="Center"/>
+    <TextBlock Text="Рады видеть тебя в мире VibeLauncher 💜" FontSize="14"
+     Foreground="#B8B3C9" Margin="0,13,0,0" TextAlignment="Center"/>
+   </StackPanel>
+   <TextBlock Grid.Row="2" Text="ПРИЯТНОЙ ИГРЫ" Foreground="#9C83E8"
+    FontSize="10" FontWeight="Bold" HorizontalAlignment="Center"/>
+  </Grid>
+ </Border>
+</Window>
