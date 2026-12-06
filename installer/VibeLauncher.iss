@@ -34,3 +34,25 @@ Name: "{autodesktop}\VibeLauncher"; Filename: "{app}\{#AppExe}"; Tasks: desktopi
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Запустить VibeLauncher"; Flags: postinstall nowait skipifsilent
+
+[Code]
+function InitializeUninstall(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  { The custom window launches the real uninstaller with this marker after confirmation. }
+  if ExpandConstant('{param:VibeConfirmed|0}') = '1' then
+  begin
+    Result := True;
+    exit;
+  end;
+
+  if not Exec(ExpandConstant('{app}\\Uninstaller\\VibeLauncher.Uninstaller.exe'),
+    '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+  begin
+    MsgBox('Не удалось открыть окно удаления VibeLauncher.', mbError, MB_OK);
+  end;
+
+  { Cancel the standard uninstall UI. The custom window will relaunch it after confirmation. }
+  Result := False;
+end;
