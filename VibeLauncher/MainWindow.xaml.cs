@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        Loaded += async (_, _) => { await LoadModCatalogAsync(); await RefreshVersionsOnStartupAsync(); };
         var firstRunFile = Path.Combine(_dataRoot, "first-run.json");
         if (!File.Exists(firstRunFile))
         {
@@ -176,7 +177,7 @@ public partial class MainWindow : Window
 
     private void ApplyVersionFilter()
     {
-        var selected = VersionBox.Text;
+        var selected = VersionBox.SelectedItem as string ?? VersionBox.Text;
         var filter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все версии";
         IEnumerable<string> filtered = _allVersionIds;
         if (filter == "Релизы") filtered = filtered.Where(IsReleaseVersion);
@@ -185,6 +186,7 @@ public partial class MainWindow : Window
         VersionBox.ItemsSource = items;
         if (items.Contains(selected)) VersionBox.SelectedItem = selected;
         else if (items.Count > 0) VersionBox.SelectedIndex = 0;
+        else VersionBox.SelectedIndex = -1;
     }
 
     private static bool IsSnapshotVersion(string name) =>
@@ -217,29 +219,59 @@ public partial class MainWindow : Window
         finally { PlayButton.IsEnabled = true; }
     }
 
-    private async void SearchMods_Click(object sender, RoutedEventArgs e)
+    private async Task RefreshVersionsOnStartupAsync()
     {
-        if (string.IsNullOrWhiteSpace(ModSearchBox.Text)) { ModsStatus.Text = "Введи название мода."; return; }
-        SearchModsButtonState(false);
+        if (_allVersionIds.Count == 0) await RefreshVersionsAsync();
+    }
+
+    private async Task RefreshVersionsAsync()
+    {
         try
         {
-            ModsStatus.Text = "Ищем моды на Modrinth...";
-            var url = "https://api.modrinth.com/v2/search?query=" + Uri.EscapeDataString(ModSearchBox.Text.Trim()) + "&facets=" + Uri.EscapeDataString("[[\"project_type:mod\"]]") + "&limit=30";
-            using var response = await Http.GetAsync(url);
-            response.EnsureSuccessStatusCode();
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            _foundMods = json.RootElement.GetProperty("hits").EnumerateArray().Select(x => new ModrinthProject
-            {
-                Id = x.GetProperty("project_id").GetString() ?? "",
-                Title = x.GetProperty("title").GetString() ?? "Unknown mod",
-                Description = x.TryGetProperty("description", out var d) ? d.GetString() ?? "" : ""
-            }).ToList();
-            ModResults.ItemsSource = _foundMods;
-            ModsStatus.Text = $"Найдено проектов: {_foundMods.Count}. Выбери мод для установки.";
+            StatusText.Text = "Загружаем полный список версий Minecraft...";
+            var versions = await _launcher.GetAllVersionsAsync();
+            _allVersionIds = versions.Select(v => v.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
+            ApplyVersionFilter();
+            StatusText.Text = $"Доступно версий: {_allVersionIds.Count}.";
         }
-        catch (Exception ex) { ModsStatus.Text = "Ошибка поиска: " + ex.Message; }
-        finally { SearchModsButtonState(true); }
+        catch (Exception ex) { StatusText.Text = "Не удалось получить версии: " + ex.Message; }
     }
+
+    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshButton.IsEnabled = false;
+        try { await RefreshVersionsAsync(); }
+        finally { RefreshButton.IsEnabled = true; }
+    }
+
+    private void VersionFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (VersionBox != null) ApplyVersionFilter();
+    }
+
+    private void ApplyVersionFilter()
+    {
+        var selected = VersionBox.SelectedItem as string ?? VersionBox.Text;
+        var filter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все версии";
+        IEnumerable<string> filtered = _allVersionIds;
+        if (filter == "Релизы") filtered = filtered.Where(IsReleaseVersion);
+        else if (filter == "Снапшоты") filtered = filtered.Where(IsSnapshotVersion);
+        var items = filtered.ToList();
+        VersionBox.ItemsSource = items;
+        if (items.Contains(selected)) VersionBox.SelectedItem = selected;
+        else if (items.Count > 0) VersionBox.SelectedIndex = 0;
+        else VersionBox.SelectedIndex = -1;
+    }
+
+    private static bool IsSnapshotVersion(string name) =>
+        name.Contains('w') || name.Contains("-pre", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("-rc", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("experimental", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("combat", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsReleaseVersion(string name) =>
+        !IsSnapshotVersion(name) && name.Length > 0 && char.IsDigit(name[0]);
+
     private void SearchModsButtonState(bool enabled)
     {
         foreach (var b in FindVisualChildren<Button>(this)) if ((b.Content as string) == "Найти") b.IsEnabled = enabled;
@@ -253,9 +285,94 @@ public partial class MainWindow : Window
             foreach (var nested in FindVisualChildren<T>(child)) yield return nested;
         }
     }
+    private async Task LoadModCatalogAsync()
+    {
+        await FetchModrinthProjectsAsync("", "");
+        _foundMods.Add(new ModrinthProject
+        {
+            Id = "optifine-official",
+            Title = "OptiFine",
+            Description = "Отдельный оптимизационный мод. Официальная загрузка доступна на сайте разработчика.",
+            IsExternal = true
+        });
+        ModResults.ItemsSource = null;
+        ModResults.ItemsSource = _foundMods;
+        ModsStatus.Text = "Популярные моды загружены. OptiFine доступен через официальный сайт.";
+    }
+
+    private async Task FetchModrinthProjectsAsync(string query, string category)
+    {
+        ModsStatus.Text = "Загружаем каталог Modrinth...";
+        var facets = new List<string> { "[\"project_type:mod\"]" };
+        if (!string.IsNullOrWhiteSpace(category)) facets.Add("[\"categories:" + category + "\"]");
+        var url = "https://api.modrinth.com/v2/search?query=" + Uri.EscapeDataString(query) +
+                  "&facets=" + Uri.EscapeDataString("[" + string.Join(",", facets) + "]") +
+                  "&index=downloads&limit=60";
+        using var response = await Http.GetAsync(url);
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        _foundMods = json.RootElement.GetProperty("hits").EnumerateArray().Select(item => new ModrinthProject
+        {
+            Id = item.GetProperty("project_id").GetString() ?? "",
+            Title = item.GetProperty("title").GetString() ?? "Unknown mod",
+            Description = item.TryGetProperty("description", out var description) ? description.GetString() ?? "" : "",
+            Author = item.TryGetProperty("author", out var author) ? author.GetString() ?? "" : "",
+            Downloads = item.TryGetProperty("downloads", out var downloads) ? downloads.GetInt64() : 0
+        }).ToList();
+    }
+
+    private async void ModCategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded || ModCategoryBox.SelectedItem is not ComboBoxItem item) return;
+        try
+        {
+            var category = item.Tag?.ToString() ?? "";
+            await FetchModrinthProjectsAsync(ModSearchBox.Text.Trim(), category);
+            ModResults.ItemsSource = null;
+            ModResults.ItemsSource = _foundMods;
+            ModsStatus.Text = $"Проектов в категории: {_foundMods.Count}.";
+        }
+        catch (Exception ex) { ModsStatus.Text = "Ошибка каталога: " + ex.Message; }
+    }
+
+    private async void SearchMods_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var category = (ModCategoryBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            await FetchModrinthProjectsAsync(ModSearchBox.Text.Trim(), category);
+            ModResults.ItemsSource = null;
+            ModResults.ItemsSource = _foundMods;
+            ModsStatus.Text = $"Найдено проектов: {_foundMods.Count}. Выбери мод.";
+        }
+        catch (Exception ex) { ModsStatus.Text = "Ошибка поиска: " + ex.Message; }
+    }
+
+    private void ModResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ModResults.SelectedItem is not ModrinthProject project) return;
+        ModDetailTitle.Text = project.Title;
+        ModDetailDescription.Text = project.Description;
+        ModDetailMeta.Text = project.IsExternal
+            ? "Источник: официальный сайт OptiFine"
+            : $"Автор: {project.Author}\nЗагрузки: {project.Downloads:N0}\nMinecraft: {VersionBox.Text}";
+        InstallModButton.Content = project.IsExternal ? "Открыть официальный сайт" : "Установить выбранный мод";
+    }
+
+    private void OptiFine_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo("https://optifine.net/downloads") { UseShellExecute = true });
+    }
+
     private async void InstallMod_Click(object sender, RoutedEventArgs e)
     {
         if (ModResults.SelectedItem is not ModrinthProject project) { ModsStatus.Text = "Сначала выбери мод."; return; }
+        if (project.IsExternal)
+        {
+            OptiFine_Click(sender, e);
+            ModsStatus.Text = "Открыт официальный сайт OptiFine. Выбирай только версию, совместимую с твоим Minecraft.";
+            return;
+        }
         try
         {
             ModsStatus.Text = $"Получаем версию {project.Title}...";
@@ -271,11 +388,11 @@ public partial class MainWindow : Window
             if (file.ValueKind == JsonValueKind.Undefined) file = version.GetProperty("files")[0];
             var fileName = Path.GetFileName(file.GetProperty("filename").GetString() ?? "mod.jar");
             var downloadUrl = file.GetProperty("url").GetString()!;
-            var modsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "mods");
+            var modsDir = Path.Combine(_minecraftPath.BasePath, "mods");
             Directory.CreateDirectory(modsDir);
             var bytes = await Http.GetByteArrayAsync(downloadUrl);
             await File.WriteAllBytesAsync(Path.Combine(modsDir, fileName), bytes);
-            ModsStatus.Text = $"Установлено: {fileName} → .minecraft/mods";
+            ModsStatus.Text = $"Установлено: {fileName} → {modsDir}";
         }
         catch (Exception ex) { ModsStatus.Text = "Не удалось установить мод: " + ex.Message; }
     }
@@ -363,5 +480,8 @@ public sealed class ModrinthProject
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
+    public string Author { get; set; } = "";
+    public long Downloads { get; set; }
+    public bool IsExternal { get; set; }
     public override string ToString() => Title + " — " + Description;
 }
