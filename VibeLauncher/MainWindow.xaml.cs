@@ -14,7 +14,7 @@ namespace VibeLauncher;
 
 public partial class MainWindow : Window
 {
-    private readonly MinecraftPath _minecraftPath = new();
+    private readonly MinecraftPath _minecraftPath;
     private readonly MinecraftLauncher _launcher;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
     private readonly string _dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VibeLauncher");
@@ -25,8 +25,31 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        var firstRunFile = Path.Combine(_dataRoot, "first-run.json");
+        var gameFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+        if (!File.Exists(firstRunFile))
+        {
+            var wizard = new WelcomeWindow();
+            if (wizard.ShowDialog() == true)
+            {
+                gameFolder = wizard.SelectedGameFolder;
+                File.WriteAllText(firstRunFile, JsonSerializer.Serialize(new { GameFolder = gameFolder, Completed = true }));
+            }
+        }
+        else
+        {
+            try
+            {
+                using var settings = JsonDocument.Parse(File.ReadAllText(firstRunFile));
+                if (settings.RootElement.TryGetProperty("GameFolder", out var savedFolder))
+                    gameFolder = savedFolder.GetString() ?? gameFolder;
+            }
+            catch { }
+        }
+        _minecraftPath = new MinecraftPath(gameFolder);
         _launcher = new MinecraftLauncher(_minecraftPath);
         _profilesFile = Path.Combine(_dataRoot, "profiles.json");
+        CreateDesktopShortcut();
         Directory.CreateDirectory(_dataRoot);
         LoadProfiles();
         if (_profiles.Count == 0) { _profiles.Add(new OfflineProfile { Name = "Player" }); SaveProfiles(); }
@@ -36,6 +59,25 @@ public partial class MainWindow : Window
         AccountNameBox.Text = "Player";
         ModLoaderBox.SelectedIndex = 0;
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.2 (https://github.com/smerk3r/vibelauncher)");
+    }
+
+
+    private void CreateDesktopShortcut()
+    {
+        try
+        {
+            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            var shortcut = Path.Combine(desktop, "VibeLauncher.lnk");
+            if (File.Exists(shortcut)) return;
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return;
+            static string Ps(string value) => value.Replace("'", "''");
+            var command = "$w=New-Object -ComObject WScript.Shell;$s=$w.CreateShortcut('" + Ps(shortcut) + "');$s.TargetPath='" + Ps(exe) + "';$s.WorkingDirectory='" + Ps(Path.GetDirectoryName(exe)!) + "';$s.IconLocation='" + Ps(exe) + ",0';$s.Description='VibeLauncher - Minecraft Java';$s.Save()";
+            var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
+            Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + encoded)
+            { UseShellExecute = false, CreateNoWindow = true });
+        }
+        catch { }
     }
 
     private void Navigate(int index, string title, string subtitle)
