@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Windows;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
-using CmlLib.Core.ProcessBuilder;
 
 namespace VibeLauncher;
 
