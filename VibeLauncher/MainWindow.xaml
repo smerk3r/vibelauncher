@@ -35,7 +35,7 @@
      <Button Content="⚙   Настройки" HorizontalContentAlignment="Left" Margin="0,3" Click="SettingsNav_Click"/>
      <Button Content="♡   Помочь нам" HorizontalContentAlignment="Left" Margin="0,3" Click="HelpNav_Click"/>
     </StackPanel>
-    <StackPanel DockPanel.Dock="Bottom"><TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#8FA094" FontSize="10"/><TextBlock Text="VibeLauncher Preview" Foreground="#6F7F74" FontSize="11" Margin="0,5,0,0"/></StackPanel>
+    <StackPanel DockPanel.Dock="Bottom"><Button Content="↻   Обновления" HorizontalContentAlignment="Left" Margin="0,0,0,14" Background="#26322B" Click="UpdatesNav_Click"/><TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#8FA094" FontSize="10"/><TextBlock Text="VibeLauncher Preview" Foreground="#6F7F74" FontSize="11" Margin="0,5,0,0"/></StackPanel>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1" Margin="30,26,30,24">
@@ -84,11 +84,11 @@
     <TabItem><StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,12">
      <TextBlock Text="ПОМОГИ РАЗВИВАТЬ VIBE LAUNCHER" Foreground="#A98BFF" FontSize="11" FontWeight="Bold"/>
      <TextBlock Text="Поддержи наш проект 💜" FontSize="30" FontWeight="ExtraBold" Margin="0,12,0,10"/>
-     <TextBlock Text="Подписывайся на Telegram-канал — там публикуем новости, обновления лаунчера и рассказываем о новых возможностях." Foreground="#B9B5C4" FontSize="15" TextWrapping="Wrap" MaxWidth="610" LineHeight="24"/>
+     <TextBlock Text="Следи за новостями и обновлениями VibeLauncher! В Telegram-канале рассказываем о новых функциях, важных изменениях и планах проекта." Foreground="#B9B5C4" FontSize="15" TextWrapping="Wrap" MaxWidth="610" LineHeight="24"/>
      <Border Background="#211D2D" BorderBrush="#44345F" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,24,0,0" Width="560" HorizontalAlignment="Left">
-      <StackPanel><TextBlock Text="НАШ TELEGRAM-КАНАЛ" Foreground="#B78AFF" FontSize="11" FontWeight="Bold"/><TextBlock Text="t.me/vibecoderbaza" FontSize="23" FontWeight="Bold" Margin="0,9,0,5"/><TextBlock Text="Новости • Обновления • Поддержка" Foreground="#AFA9BB"/><Button Content="Открыть Telegram ↗" Click="HelpTelegram_Click" Background="#7040D7" HorizontalAlignment="Left" Margin="0,18,0,0" Padding="18,11"/></StackPanel>
+      <StackPanel><TextBlock Text="НАШ TELEGRAM-КАНАЛ" Foreground="#B78AFF" FontSize="11" FontWeight="Bold"/><TextBlock Text="t.me/vibecoderbaza" FontSize="23" FontWeight="Bold" Margin="0,9,0,5"/><TextBlock Text="Следи за новостями и обновлениями!" Foreground="#AFA9BB"/><Button Content="Открыть Telegram ↗" Click="HelpTelegram_Click" Background="#7040D7" HorizontalAlignment="Left" Margin="0,18,0,0" Padding="18,11"/></StackPanel>
      </Border>
-     <TextBlock Text="Спасибо, если подписался! Это очень помогает проекту." Foreground="#D4C4FF" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,0"/>
+     <TextBlock Text="Подписывайся, чтобы не пропустить важные новости и новые версии лаунчера. Спасибо за поддержку!" Foreground="#D4C4FF" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,0"/>
     </StackPanel></TabItem>
    </TabControl>
    <TextBlock Grid.Row="2" x:Name="FooterText" Text="VibeLauncher • Minecraft Java" Foreground="#718077" FontSize="11" Margin="0,14,0,0"/>
