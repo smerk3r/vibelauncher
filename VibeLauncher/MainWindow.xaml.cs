@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using System.Windows.Media.Animation;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
 using CmlLib.Core.ProcessBuilder;
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     private List<OfflineProfile> _profiles = [];
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
+    private bool _isNavigating;
 
     public MainWindow()
     {
@@ -89,9 +91,25 @@ public partial class MainWindow : Window
 
     private void Navigate(int index, string title, string subtitle)
     {
-        MainTabs.SelectedIndex = index;
-        PageTitle.Text = title;
-        PageSubtitle.Text = subtitle;
+        if (_isNavigating || MainTabs.SelectedIndex == index) return;
+        _isNavigating = true;
+        var fadeOut = new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(120))
+        {
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
+        };
+        fadeOut.Completed += (_, _) =>
+        {
+            MainTabs.SelectedIndex = index;
+            PageTitle.Text = title;
+            PageSubtitle.Text = subtitle;
+            var fadeIn = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(240))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            fadeIn.Completed += (_, _) => _isNavigating = false;
+            MainTabs.BeginAnimation(UIElement.OpacityProperty, fadeIn);
+        };
+        MainTabs.BeginAnimation(UIElement.OpacityProperty, fadeOut);
     }
     private void HomeNav_Click(object s, RoutedEventArgs e) => Navigate(0, "Добро пожаловать!", "Твой Minecraft начинается здесь.");
     private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Управление локальными игровыми профилями.");
@@ -99,6 +117,11 @@ public partial class MainWindow : Window
     private void PacksNav_Click(object s, RoutedEventArgs e) => Navigate(3, "Сборки", "Импортируй Modrinth modpack в отдельный экземпляр.");
     private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Локальные PNG-скины и предпросмотр.");
     private void SettingsNav_Click(object s, RoutedEventArgs e) => Navigate(5, "Настройки", "Параметры VibeLauncher.");
+    private void HelpNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Помочь нам", "Поддержи VibeLauncher подпиской на наш Telegram-канал.");
+    private void HelpTelegram_Click(object sender, RoutedEventArgs e)
+    {
+        Process.Start(new ProcessStartInfo("https://t.me/vibecoderbaza") { UseShellExecute = true });
+    }
 
     private void LoadProfiles()
     {
