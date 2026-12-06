@@ -21,6 +21,8 @@ public partial class MainWindow : Window
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
     private readonly string _dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VibeLauncher");
     private readonly string _profilesFile;
+    private readonly string _settingsFile;
+    private LauncherSettings _settings = new();
     private List<OfflineProfile> _profiles = [];
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
@@ -29,6 +31,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _settingsFile = Path.Combine(_dataRoot, "settings.json");
+        _settings = LoadSettings();
+        Closing += (_, _) => SaveCurrentState();
         Loaded += async (_, _) => { await LoadModCatalogAsync(); await RefreshVersionsOnStartupAsync(); };
         var firstRunFile = Path.Combine(_dataRoot, "first-run.json");
         if (!File.Exists(firstRunFile))
@@ -64,10 +69,15 @@ public partial class MainWindow : Window
         LoadProfiles();
         if (_profiles.Count == 0) { _profiles.Add(new OfflineProfile { Name = "Player" }); SaveProfiles(); }
         AccountsList.ItemsSource = _profiles;
-        AccountsList.SelectedIndex = 0;
-        UsernameBox.Text = _profiles[0].Name;
+        var selectedProfile = _profiles.FindIndex(p => p.Name.Equals(_settings.SelectedAccount, StringComparison.OrdinalIgnoreCase));
+        AccountsList.SelectedIndex = selectedProfile >= 0 ? selectedProfile : 0;
+        UsernameBox.Text = ((OfflineProfile)AccountsList.SelectedItem).Name;
         AccountNameBox.Text = "Player";
-        ModLoaderBox.SelectedIndex = 0;
+        VersionFilterBox.SelectedIndex = _settings.VersionFilter switch { "Все версии" => 0, "Снапшоты" => 2, _ => 1 };
+        ModLoaderBox.SelectedIndex = _settings.ModLoader switch { "forge" => 1, "neoforge" => 2, "quilt" => 3, _ => 0 };
+        ModSearchBox.Text = _settings.ModSearch ?? "";
+        var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
+        if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
         Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.2 (https://github.com/smerk3r/vibelauncher)");
     }
 
@@ -124,6 +134,35 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("https://t.me/vibecoderbaza") { UseShellExecute = true });
     }
 
+    private LauncherSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(_settingsFile))
+                return JsonSerializer.Deserialize<LauncherSettings>(File.ReadAllText(_settingsFile)) ?? new LauncherSettings();
+        }
+        catch { }
+        return new LauncherSettings();
+    }
+
+    private void SaveCurrentState()
+    {
+        try
+        {
+            Directory.CreateDirectory(_dataRoot);
+            _settings.SelectedAccount = AccountsList.SelectedItem is OfflineProfile profile ? profile.Name : UsernameBox.Text.Trim();
+            var selectedVersion = VersionBox.SelectedItem as string ?? VersionBox.Text;
+            if (!string.IsNullOrWhiteSpace(selectedVersion)) _settings.SelectedVersion = selectedVersion;
+            _settings.VersionFilter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Релизы";
+            _settings.ModLoader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "fabric";
+            _settings.ModSearch = ModSearchBox.Text;
+            _settings.ModCategory = (ModCategoryBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
+            SaveProfiles();
+        }
+        catch (Exception ex) { Debug.WriteLine("Не удалось сохранить настройки VibeLauncher: " + ex.Message); }
+    }
+
     private void LoadProfiles()
     {
         try { if (File.Exists(_profilesFile)) _profiles = JsonSerializer.Deserialize<List<OfflineProfile>>(File.ReadAllText(_profilesFile)) ?? []; }
@@ -141,6 +180,7 @@ public partial class MainWindow : Window
         if (_profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { MessageBox.Show("Такой профиль уже существует.", "VibeLauncher"); return; }
         _profiles.Add(new OfflineProfile { Name = name });
         SaveProfiles();
+        _settings.SelectedAccount = name;
         AccountsList.Items.Refresh();
         AccountsList.SelectedIndex = _profiles.Count - 1;
     }
@@ -150,6 +190,7 @@ public partial class MainWindow : Window
         {
             UsernameBox.Text = profile.Name;
             ProfileLabel.Text = "●  " + profile.Name;
+            _settings.SelectedAccount = profile.Name;
         }
     }
     private static bool ValidName(string name) => name.Length is >= 3 and <= 16 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
@@ -178,6 +219,7 @@ public partial class MainWindow : Window
     private void ApplyVersionFilter()
     {
         var selected = VersionBox.SelectedItem as string ?? VersionBox.Text;
+        if (string.IsNullOrWhiteSpace(selected)) selected = _settings.SelectedVersion ?? "";
         var filter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все версии";
         IEnumerable<string> filtered = _allVersionIds;
         if (filter == "Релизы") filtered = filtered.Where(IsReleaseVersion);
@@ -439,6 +481,16 @@ public partial class MainWindow : Window
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
     }
 }
+public sealed class LauncherSettings
+{
+    public string? SelectedAccount { get; set; } = "Player";
+    public string? SelectedVersion { get; set; }
+    public string VersionFilter { get; set; } = "Релизы";
+    public string ModLoader { get; set; } = "fabric";
+    public string? ModSearch { get; set; } = "";
+    public string? ModCategory { get; set; } = "";
+}
+
 public sealed class OfflineProfile { public string Name { get; set; } = "Player"; }
 public sealed class ModrinthProject
 {
