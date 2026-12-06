@@ -42,7 +42,7 @@
         <Grid>
           <Grid.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#304B37" Offset="0"/><GradientStop Color="#18251D" Offset="0.55"/><GradientStop Color="#111815" Offset="1"/></LinearGradientBrush></Grid.Background>
           <StackPanel VerticalAlignment="Center" Margin="42">
-            <TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#A8E8B1" FontSize="12" FontWeight="Bold" CharacterSpacing="180"/>
+            <TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#A8E8B1" FontSize="12" FontWeight="Bold"/>
             <TextBlock Text="ТВОЙ МИР.&#10;ТВОИ ПРАВИЛА." FontSize="43" FontWeight="ExtraBold" Margin="0,14,0,12"/>
             <TextBlock Text="Выбери версию, настрой сборку и запускай настоящую игру." Foreground="#C0CCC2" FontSize="15" Margin="0,0,0,28"/>
             <StackPanel Orientation="Horizontal">
