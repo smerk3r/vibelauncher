@@ -7,7 +7,7 @@ namespace VibeLauncher.Uninstaller;
 
 public partial class MainWindow : Window
 {
-    private readonly string _installDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+    private readonly string _installDir = Directory.GetParent(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar))?.FullName ?? AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
     private readonly string _dataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VibeLauncher");
     private bool _busy;
 
@@ -44,18 +44,22 @@ public partial class MainWindow : Window
 
         try
         {
-            RemoveShortcuts();
-            if (!KeepData.IsChecked.GetValueOrDefault() && Directory.Exists(_dataDir))
-                Directory.Delete(_dataDir, true);
-
             var root = Path.GetPathRoot(_installDir);
             if (string.IsNullOrWhiteSpace(root) || string.Equals(_installDir, root, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Путь установки выглядит небезопасно; удаление остановлено.");
 
-            // The running executable cannot delete itself. A detached cleanup command removes the
-            // installation directory after this window exits.
-            var script = "$p='" + _installDir.Replace("'", "''") + "'; Start-Sleep -Seconds 2; " +
-                         "if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue }";
+            if (!KeepData.IsChecked.GetValueOrDefault() && Directory.Exists(_dataDir))
+                Directory.Delete(_dataDir, true);
+
+            // Start the real Inno Setup uninstaller after this custom window exits.
+            // This also removes the Apps & Features entry, shortcuts and installed files.
+            var standardUninstaller = Path.Combine(_installDir, "unins000.exe");
+            if (!File.Exists(standardUninstaller))
+                throw new FileNotFoundException("Не найден системный деинсталлятор VibeLauncher.", standardUninstaller);
+
+            var safeUninstaller = standardUninstaller.Replace("'", "''");
+            var script = "$u='" + safeUninstaller + "'; Start-Sleep -Seconds 2; " +
+                         "if (Test-Path -LiteralPath $u) { Start-Process -FilePath $u -ArgumentList '/VibeConfirmed=1 /VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait }";
             var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
             Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -WindowStyle Hidden -EncodedCommand " + encoded)
             { UseShellExecute = false, CreateNoWindow = true });
