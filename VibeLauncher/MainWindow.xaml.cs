@@ -237,41 +237,6 @@ public partial class MainWindow : Window
         catch (Exception ex) { StatusText.Text = "Не удалось получить версии: " + ex.Message; }
     }
 
-    private async void RefreshButton_Click(object sender, RoutedEventArgs e)
-    {
-        RefreshButton.IsEnabled = false;
-        try { await RefreshVersionsAsync(); }
-        finally { RefreshButton.IsEnabled = true; }
-    }
-
-    private void VersionFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (VersionBox != null) ApplyVersionFilter();
-    }
-
-    private void ApplyVersionFilter()
-    {
-        var selected = VersionBox.SelectedItem as string ?? VersionBox.Text;
-        var filter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все версии";
-        IEnumerable<string> filtered = _allVersionIds;
-        if (filter == "Релизы") filtered = filtered.Where(IsReleaseVersion);
-        else if (filter == "Снапшоты") filtered = filtered.Where(IsSnapshotVersion);
-        var items = filtered.ToList();
-        VersionBox.ItemsSource = items;
-        if (items.Contains(selected)) VersionBox.SelectedItem = selected;
-        else if (items.Count > 0) VersionBox.SelectedIndex = 0;
-        else VersionBox.SelectedIndex = -1;
-    }
-
-    private static bool IsSnapshotVersion(string name) =>
-        name.Contains('w') || name.Contains("-pre", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("-rc", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("experimental", StringComparison.OrdinalIgnoreCase) ||
-        name.Contains("combat", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsReleaseVersion(string name) =>
-        !IsSnapshotVersion(name) && name.Length > 0 && char.IsDigit(name[0]);
-
     private void SearchModsButtonState(bool enabled)
     {
         foreach (var b in FindVisualChildren<Button>(this)) if ((b.Content as string) == "Найти") b.IsEnabled = enabled;
