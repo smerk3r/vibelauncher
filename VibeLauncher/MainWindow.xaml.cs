@@ -288,13 +288,6 @@ public partial class MainWindow : Window
     private async Task LoadModCatalogAsync()
     {
         await FetchModrinthProjectsAsync("", "");
-        _foundMods.Add(new ModrinthProject
-        {
-            Id = "optifine-official",
-            Title = "OptiFine",
-            Description = "Отдельный оптимизационный мод. Официальная загрузка доступна на сайте разработчика.",
-            IsExternal = true
-        });
         ModResults.ItemsSource = null;
         ModResults.ItemsSource = _foundMods;
         ModsStatus.Text = "Популярные моды загружены. OptiFine доступен через официальный сайт.";
@@ -319,6 +312,13 @@ public partial class MainWindow : Window
             Author = item.TryGetProperty("author", out var author) ? author.GetString() ?? "" : "",
             Downloads = item.TryGetProperty("downloads", out var downloads) ? downloads.GetInt64() : 0
         }).ToList();
+        _foundMods.Add(new ModrinthProject
+        {
+            Id = "optifine-official",
+            Title = "OptiFine",
+            Description = "Отдельный оптимизационный мод. Официальная загрузка доступна на сайте разработчика.",
+            IsExternal = true
+        });
     }
 
     private async void ModCategoryBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
