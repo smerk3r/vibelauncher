@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private readonly string _profilesFile;
     private List<OfflineProfile> _profiles = [];
     private List<ModrinthProject> _foundMods = [];
+    private List<string> _allVersionIds = [];
 
     public MainWindow()
     {
@@ -131,15 +132,41 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "Получение списка версий...";
             var versions = await _launcher.GetAllVersionsAsync();
-            var ids = versions.Select(v => v.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
-            var selected = VersionBox.Text;
-            VersionBox.ItemsSource = ids;
-            VersionBox.Text = selected;
-            StatusText.Text = $"Список версий обновлён: {ids.Count} доступно.";
+            _allVersionIds = versions.Select(v => v.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().ToList();
+            ApplyVersionFilter();
+            StatusText.Text = $"Список версий обновлён: {_allVersionIds.Count} доступно.";
         }
         catch (Exception ex) { StatusText.Text = "Не удалось обновить версии."; MessageBox.Show(ex.Message, "VibeLauncher"); }
         finally { RefreshButton.IsEnabled = true; }
     }
+
+
+    private void VersionFilterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (VersionBox != null) ApplyVersionFilter();
+    }
+
+    private void ApplyVersionFilter()
+    {
+        var selected = VersionBox.Text;
+        var filter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Все версии";
+        IEnumerable<string> filtered = _allVersionIds;
+        if (filter == "Релизы") filtered = filtered.Where(IsReleaseVersion);
+        else if (filter == "Снапшоты") filtered = filtered.Where(IsSnapshotVersion);
+        var items = filtered.ToList();
+        VersionBox.ItemsSource = items;
+        if (items.Contains(selected)) VersionBox.SelectedItem = selected;
+        else if (items.Count > 0) VersionBox.SelectedIndex = 0;
+    }
+
+    private static bool IsSnapshotVersion(string name) =>
+        name.Contains('w') || name.Contains("-pre", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("-rc", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("experimental", StringComparison.OrdinalIgnoreCase) ||
+        name.Contains("combat", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsReleaseVersion(string name) =>
+        !IsSnapshotVersion(name) && name.Length > 0 && char.IsDigit(name[0]);
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
