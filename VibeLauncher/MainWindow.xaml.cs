@@ -28,6 +28,11 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         var firstRunFile = Path.Combine(_dataRoot, "first-run.json");
+        if (!File.Exists(firstRunFile))
+        {
+            var thanks = new DownloadThanksWindow();
+            thanks.ShowDialog();
+        }
         var gameFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
         if (!File.Exists(firstRunFile))
         {
