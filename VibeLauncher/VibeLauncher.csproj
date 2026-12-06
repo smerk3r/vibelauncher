@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VibeLauncher</AssemblyName>
+    <ApplicationIcon>Assets\VibeLauncher.ico</ApplicationIcon>
     <RootNamespace>VibeLauncher</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
