@@ -9,6 +9,6 @@
     <RootNamespace>VibeLauncher</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CmlLib.Core" Version="3.3.2" />
+    <PackageReference Include="CmlLib.Core" Version="4.0.4" />
   </ItemGroup>
 </Project>
