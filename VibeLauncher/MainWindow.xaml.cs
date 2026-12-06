@@ -2,20 +2,19 @@ using System.Diagnostics;
 using System.Windows;
 using CmlLib.Core;
 using CmlLib.Core.Auth;
+using CmlLib.Core.ProcessBuilder;
 
 namespace VibeLauncher;
 
 public partial class MainWindow : Window
 {
     private readonly MinecraftPath _minecraftPath = new();
-    private readonly CMLauncher _launcher;
+    private readonly MinecraftLauncher _launcher;
 
     public MainWindow()
     {
         InitializeComponent();
-        _launcher = new CMLauncher(_minecraftPath);
-        _launcher.ProgressChanged += (_, e) => Dispatcher.Invoke(() =>
-            StatusText.Text = $"Загрузка файлов Minecraft: {e.ProgressPercentage}%");
+        _launcher = new MinecraftLauncher(_minecraftPath);
     }
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
@@ -29,6 +28,7 @@ public partial class MainWindow : Window
                 "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+
         if (string.IsNullOrWhiteSpace(version))
         {
             MessageBox.Show("Укажи версию Minecraft.", "VibeLauncher");
@@ -38,14 +38,8 @@ public partial class MainWindow : Window
         PlayButton.IsEnabled = false;
         try
         {
-            StatusText.Text = $"Подготовка Minecraft {version}...";
-            var versions = await _launcher.GetAllVersionsAsync();
-            var selected = versions.FirstOrDefault(v => v.Name.Equals(version, StringComparison.OrdinalIgnoreCase));
-            if (selected is null)
-            {
-                StatusText.Text = "Загрузка выбранной версии...";
-                await _launcher.InstallAsync(version);
-            }
+            StatusText.Text = $"Проверка и загрузка Minecraft {version}...";
+            await _launcher.InstallAsync(version);
 
             var options = new MLaunchOption
             {
@@ -56,7 +50,7 @@ public partial class MainWindow : Window
             };
 
             StatusText.Text = "Запуск отдельного окна Minecraft...";
-            var process = await _launcher.CreateProcessAsync(version, options);
+            var process = await _launcher.BuildProcessAsync(version, options);
             process.Start();
             StatusText.Text = "Minecraft запущен. Можно свернуть лаунчер.";
         }
@@ -74,16 +68,21 @@ public partial class MainWindow : Window
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
     {
+        RefreshButton.IsEnabled = false;
         try
         {
-            StatusText.Text = "Проверка списка версий...";
-            await _launcher.GetAllVersionsAsync();
-            StatusText.Text = "Список версий обновлён.";
+            StatusText.Text = "Обновление списка версий...";
+            var versions = await _launcher.GetAllVersionsAsync();
+            StatusText.Text = $"Список версий загружен: {versions.Count} версий.";
         }
         catch (Exception ex)
         {
             StatusText.Text = "Не удалось обновить список версий.";
             MessageBox.Show(ex.Message, "VibeLauncher");
+        }
+        finally
+        {
+            RefreshButton.IsEnabled = true;
         }
     }
 }
