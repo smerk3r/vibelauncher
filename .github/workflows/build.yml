@@ -13,17 +13,34 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
       - name: Generate application icon
         shell: pwsh
         run: |
           python -m pip install pillow
           python tools/generate_icon.py
-      - name: Restore
+      - name: Restore launcher
         run: dotnet restore .\VibeLauncher\VibeLauncher.csproj
-      - name: Publish Windows executable
+      - name: Restore uninstaller
+        run: dotnet restore .\VibeLauncher.Uninstaller\VibeLauncher.Uninstaller.csproj
+      - name: Publish launcher
         run: dotnet publish .\VibeLauncher\VibeLauncher.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:IncludeNativeLibrariesForSelfExtract=true
-      - name: Upload executable
+      - name: Publish uninstaller
+        run: dotnet publish .\VibeLauncher.Uninstaller\VibeLauncher.Uninstaller.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\VibeLauncher.iss
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: VibeLauncher-windows-x64
+          name: VibeLauncher-Setup
+          path: artifacts\VibeLauncher-Setup.exe
+      - name: Upload portable launcher
+        uses: actions/upload-artifact@v4
+        with:
+          name: VibeLauncher-portable
           path: VibeLauncher\bin\Release\net8.0-windows\win-x64\publish\
