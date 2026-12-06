@@ -23,6 +23,7 @@
      <Button Content="▣   Сборки" HorizontalContentAlignment="Left" Margin="0,3" Click="PacksNav_Click"/>
      <Button Content="◇   Скины" HorizontalContentAlignment="Left" Margin="0,3" Click="SkinsNav_Click"/>
      <Button Content="⚙   Настройки" HorizontalContentAlignment="Left" Margin="0,3" Click="SettingsNav_Click"/>
+     <Button Content="♡   Помочь нам" HorizontalContentAlignment="Left" Margin="0,3" Click="HelpNav_Click"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom"><TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#8FA094" FontSize="10"/><TextBlock Text="VibeLauncher Preview" Foreground="#6F7F74" FontSize="11" Margin="0,5,0,0"/></StackPanel>
    </DockPanel>
@@ -50,6 +51,15 @@
     <TabItem><StackPanel><TextBlock Text="Импорт сборки" FontSize="21" FontWeight="Bold"/><TextBlock Text="Установка Modrinth .mrpack в отдельную папку экземпляра." Foreground="#AAB8AD" Margin="0,6,0,20"/><Button Content="Выбрать файл .mrpack" Width="220" HorizontalAlignment="Left" Background="#62D47B" Foreground="#08110A" Click="ImportModpack_Click"/><TextBlock x:Name="PackStatus" Text="Сборки будут храниться в папке Instances внутри каталога VibeLauncher." TextWrapping="Wrap" Foreground="#AAB8AD" Margin="0,18,0,0"/></StackPanel></TabItem>
     <TabItem><StackPanel><TextBlock Text="Скины" FontSize="21" FontWeight="Bold"/><TextBlock Text="Локальное хранение PNG-скина и предпросмотр. Для публикации скина на сервере нужна поддерживаемая авторизация/площадка." Foreground="#AAB8AD" TextWrapping="Wrap" Margin="0,6,0,18"/><Border Background="#202923" CornerRadius="14" Width="210" Height="260" HorizontalAlignment="Left" Padding="12"><Image x:Name="SkinImage" Stretch="Uniform"/></Border><StackPanel Orientation="Horizontal" Margin="0,16,0,0"><Button Content="Загрузить PNG" Click="UploadSkin_Click" Background="#62D47B" Foreground="#08110A"/><Button Content="Открыть папку скинов" Margin="10,0,0,0" Click="OpenSkinFolder_Click"/></StackPanel><TextBlock x:Name="SkinStatus" Text="PNG-файлы сохраняются локально." Foreground="#AAB8AD" Margin="0,12,0,0"/></StackPanel></TabItem>
     <TabItem><StackPanel><TextBlock Text="Настройки" FontSize="21" FontWeight="Bold"/><TextBlock Text="Папка игры и память JVM" Foreground="#AAB8AD" Margin="0,6,0,18"/><TextBlock Text="Выделение памяти: 4 ГБ (пока фиксировано в настройках запуска)." Foreground="#D4DED6"/><TextBlock Text="Дополнительные загрузчики Fabric / Forge и официальная авторизация Microsoft/Ely.by будут добавлены отдельными интеграциями после проверки их API." Foreground="#AAB8AD" TextWrapping="Wrap" Margin="0,18,0,0"/></StackPanel></TabItem>
+    <TabItem><StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="8,12">
+     <TextBlock Text="ПОМОГИ РАЗВИВАТЬ VIBE LAUNCHER" Foreground="#A98BFF" FontSize="11" FontWeight="Bold"/>
+     <TextBlock Text="Поддержи наш проект 💜" FontSize="30" FontWeight="ExtraBold" Margin="0,12,0,10"/>
+     <TextBlock Text="Подписывайся на Telegram-канал — там публикуем новости, обновления лаунчера и рассказываем о новых возможностях." Foreground="#B9B5C4" FontSize="15" TextWrapping="Wrap" MaxWidth="610" LineHeight="24"/>
+     <Border Background="#211D2D" BorderBrush="#44345F" BorderThickness="1" CornerRadius="16" Padding="20" Margin="0,24,0,0" Width="560" HorizontalAlignment="Left">
+      <StackPanel><TextBlock Text="НАШ TELEGRAM-КАНАЛ" Foreground="#B78AFF" FontSize="11" FontWeight="Bold"/><TextBlock Text="t.me/vibecoderbaza" FontSize="23" FontWeight="Bold" Margin="0,9,0,5"/><TextBlock Text="Новости • Обновления • Поддержка" Foreground="#AFA9BB"/><Button Content="Открыть Telegram ↗" Click="HelpTelegram_Click" Background="#7040D7" HorizontalAlignment="Left" Margin="0,18,0,0" Padding="18,11"/></StackPanel>
+     </Border>
+     <TextBlock Text="Спасибо, если подписался! Это очень помогает проекту." Foreground="#D4C4FF" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,0"/>
+    </StackPanel></TabItem>
    </TabControl>
    <TextBlock Grid.Row="2" x:Name="FooterText" Text="VibeLauncher • Minecraft Java" Foreground="#718077" FontSize="11" Margin="0,14,0,0"/>
   </Grid>
