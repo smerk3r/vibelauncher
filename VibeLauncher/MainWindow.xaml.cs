@@ -244,22 +244,128 @@ public partial class MainWindow : Window
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         var username = UsernameBox.Text.Trim();
-        var version = VersionBox.Text.Trim();
+        var gameVersion = VersionBox.Text.Trim();
+        var loader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.ToLowerInvariant() ?? "fabric";
         if (!ValidName(username)) { MessageBox.Show("Никнейм должен содержать 3–16 символов: латинские буквы, цифры или _.", "VibeLauncher"); return; }
-        if (string.IsNullOrWhiteSpace(version)) { MessageBox.Show("Выбери версию Minecraft.", "VibeLauncher"); return; }
+        if (string.IsNullOrWhiteSpace(gameVersion)) { MessageBox.Show("Выбери версию Minecraft.", "VibeLauncher"); return; }
+        if (loader != "fabric")
+        {
+            MessageBox.Show($"Сейчас автоматическая установка загрузчика и запуск модов реализованы для Fabric. Выбран {loader}. Выбери Fabric в разделе «Моды».", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         PlayButton.IsEnabled = false;
         try
         {
-            StatusText.Text = $"Проверка и загрузка Minecraft {version}...";
-            await _launcher.InstallAsync(version);
-            var options = new MLaunchOption { Session = MSession.CreateOfflineSession(username), MaximumRamMb = 4096, GameLauncherName = "VibeLauncher", GameLauncherVersion = "0.2.0" };
-            StatusText.Text = "Запуск отдельного окна Minecraft...";
-            var process = await _launcher.BuildProcessAsync(version, options);
+            StatusText.Text = $"Проверка и загрузка Minecraft {gameVersion}...";
+            await _launcher.InstallAsync(gameVersion);
+
+            StatusText.Text = "Устанавливаем Fabric Loader...";
+            var fabricProfile = await InstallFabricLoaderAsync(gameVersion);
+
+            var options = new MLaunchOption
+            {
+                Session = MSession.CreateOfflineSession(username),
+                MaximumRamMb = 4096,
+                GameLauncherName = "VibeLauncher",
+                GameLauncherVersion = "0.3.0"
+            };
+            StatusText.Text = $"Запуск Minecraft {gameVersion} с Fabric...";
+            var process = await _launcher.BuildProcessAsync(fabricProfile, options);
             process.Start();
-            StatusText.Text = "Minecraft запущен.";
+            StatusText.Text = $"Minecraft запущен с Fabric: {fabricProfile}";
         }
-        catch (Exception ex) { StatusText.Text = "Не удалось запустить игру."; MessageBox.Show($"Ошибка запуска: {ex.Message}\nПроверь версию и подключение к интернету.", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Не удалось запустить игру с модами.";
+            MessageBox.Show($"Ошибка запуска с Fabric: {ex.Message}\n\nПроверь подключение к интернету и наличие Java. Убедись, что моды подходят к выбранной версии Minecraft и Fabric.", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
         finally { PlayButton.IsEnabled = true; }
+    }
+
+    private async Task<string> InstallFabricLoaderAsync(string gameVersion)
+    {
+        var versionsDirectory = Path.Combine(_minecraftPath.BasePath, "versions");
+        Directory.CreateDirectory(versionsDirectory);
+        var existing = Directory.EnumerateDirectories(versionsDirectory, $"fabric-loader-*-{gameVersion}")
+            .Where(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".json")))
+            .OrderByDescending(Directory.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+        if (existing != null) return Path.GetFileName(existing);
+
+        var installerList = await Http.GetStringAsync("https://meta.fabricmc.net/v2/versions/installer");
+        using var installerJson = JsonDocument.Parse(installerList);
+        var installer = installerJson.RootElement.EnumerateArray()
+            .FirstOrDefault(x => x.TryGetProperty("stable", out var stable) && stable.GetBoolean());
+        if (installer.ValueKind == JsonValueKind.Undefined)
+            throw new InvalidOperationException("Не удалось получить официальный установщик Fabric.");
+
+        var installerUrl = installer.GetProperty("url").GetString()
+            ?? throw new InvalidOperationException("Fabric API не вернул ссылку на установщик.");
+        var toolsDirectory = Path.Combine(_dataRoot, "Tools");
+        Directory.CreateDirectory(toolsDirectory);
+        var installerPath = Path.Combine(toolsDirectory, "fabric-installer.jar");
+        var installerBytes = await Http.GetByteArrayAsync(installerUrl);
+        await File.WriteAllBytesAsync(installerPath, installerBytes);
+
+        var java = FindJavaExecutable(_minecraftPath.BasePath);
+        var startInfo = new ProcessStartInfo(java)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = _minecraftPath.BasePath
+        };
+        startInfo.ArgumentList.Add("-jar");
+        startInfo.ArgumentList.Add(installerPath);
+        startInfo.ArgumentList.Add("client");
+        startInfo.ArgumentList.Add("-dir");
+        startInfo.ArgumentList.Add(_minecraftPath.BasePath);
+        startInfo.ArgumentList.Add("-mcversion");
+        startInfo.ArgumentList.Add(gameVersion);
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException("Не удалось запустить установщик Fabric.");
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync();
+        var output = await stdoutTask;
+        var error = await stderrTask;
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException("Установщик Fabric завершился с ошибкой. " + (string.IsNullOrWhiteSpace(error) ? output : error));
+
+        var installed = Directory.EnumerateDirectories(versionsDirectory, $"fabric-loader-*-{gameVersion}")
+            .Where(d => File.Exists(Path.Combine(d, Path.GetFileName(d) + ".json")))
+            .OrderByDescending(Directory.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+        if (installed == null)
+            throw new DirectoryNotFoundException("Fabric Installer завершился, но профиль Fabric не найден в папке versions.");
+        return Path.GetFileName(installed);
+    }
+
+    private static string FindJavaExecutable(string gameDirectory)
+    {
+        var candidates = new List<string>();
+        var javaHome = Environment.GetEnvironmentVariable("JAVA_HOME");
+        if (!string.IsNullOrWhiteSpace(javaHome))
+        {
+            candidates.Add(Path.Combine(javaHome, "bin", "java.exe"));
+            candidates.Add(Path.Combine(javaHome, "bin", "java"));
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var folder in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            candidates.Add(Path.Combine(folder.Trim('"'), "java.exe"));
+
+        var runtimeDirectory = Path.Combine(gameDirectory, "runtime");
+        if (Directory.Exists(runtimeDirectory))
+        {
+            try { candidates.AddRange(Directory.EnumerateFiles(runtimeDirectory, "java.exe", SearchOption.AllDirectories)); }
+            catch { }
+        }
+
+        return candidates.FirstOrDefault(File.Exists) ?? "java";
     }
 
     private async Task RefreshVersionsOnStartupAsync()
@@ -378,29 +484,81 @@ public partial class MainWindow : Window
         if (project.IsExternal)
         {
             OptiFine_Click(sender, e);
-            ModsStatus.Text = "Открыт официальный сайт OptiFine. Выбирай только версию, совместимую с твоим Minecraft.";
+            ModsStatus.Text = "Открыт официальный сайт OptiFine. Его нельзя установить этой кнопкой.";
             return;
         }
         try
         {
-            ModsStatus.Text = $"Получаем версию {project.Title}...";
-            var loader = ((ComboBoxItem)ModLoaderBox.SelectedItem).Content.ToString()!;
+            var loader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.ToLowerInvariant() ?? "fabric";
+            if (loader != "fabric")
+            {
+                ModsStatus.Text = "Установка модов сейчас настроена для Fabric. Выбери fabric в списке загрузчиков.";
+                return;
+            }
+
             var gameVersion = VersionBox.Text.Trim();
-            var query = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(project.Id) + "/version?loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
+            if (string.IsNullOrWhiteSpace(gameVersion))
+            {
+                ModsStatus.Text = "Сначала выбери версию Minecraft на главной странице.";
+                return;
+            }
+
+            ModsStatus.Text = $"Получаем версию {project.Title} для Minecraft {gameVersion}...";
+            var query = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(project.Id) + "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
             using var response = await Http.GetAsync(query);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var version = json.RootElement.EnumerateArray().FirstOrDefault();
-            if (version.ValueKind == JsonValueKind.Undefined) { ModsStatus.Text = "Совместимая версия не найдена. Проверь версию игры и загрузчик."; return; }
+            if (version.ValueKind == JsonValueKind.Undefined) { ModsStatus.Text = "Для этой версии Minecraft не найдена совместимая версия мода Fabric."; return; }
+
+            var modsDir = Path.Combine(_minecraftPath.BasePath, "mods");
+            Directory.CreateDirectory(modsDir);
+            var installedFiles = new List<string>();
             var file = version.GetProperty("files").EnumerateArray().FirstOrDefault(f => f.TryGetProperty("primary", out var p) && p.GetBoolean());
             if (file.ValueKind == JsonValueKind.Undefined) file = version.GetProperty("files")[0];
             var fileName = Path.GetFileName(file.GetProperty("filename").GetString() ?? "mod.jar");
-            var downloadUrl = file.GetProperty("url").GetString()!;
-            var modsDir = Path.Combine(_minecraftPath.BasePath, "mods");
-            Directory.CreateDirectory(modsDir);
+            var downloadUrl = file.GetProperty("url").GetString()
+                ?? throw new InvalidDataException("Modrinth не вернул ссылку на файл мода.");
             var bytes = await Http.GetByteArrayAsync(downloadUrl);
-            await File.WriteAllBytesAsync(Path.Combine(modsDir, fileName), bytes);
-            ModsStatus.Text = $"Установлено: {fileName} → {modsDir}";
+            var modPath = Path.Combine(modsDir, fileName);
+            await File.WriteAllBytesAsync(modPath, bytes);
+            installedFiles.Add(fileName);
+
+            // Install required Modrinth project dependencies (for example Fabric API) automatically.
+            if (version.TryGetProperty("dependencies", out var dependencies) && dependencies.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var dependency in dependencies.EnumerateArray())
+                {
+                    if (!dependency.TryGetProperty("dependency_type", out var type) ||
+                        !string.Equals(type.GetString(), "required", StringComparison.OrdinalIgnoreCase) ||
+                        !dependency.TryGetProperty("project_id", out var projectIdElement))
+                        continue;
+
+                    var dependencyId = projectIdElement.GetString();
+                    if (string.IsNullOrWhiteSpace(dependencyId) || dependencyId == project.Id) continue;
+                    var dependencyVersionUrl = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(dependencyId) +
+                        "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") +
+                        "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
+                    using var dependencyResponse = await Http.GetAsync(dependencyVersionUrl);
+                    dependencyResponse.EnsureSuccessStatusCode();
+                    using var dependencyJson = JsonDocument.Parse(await dependencyResponse.Content.ReadAsStringAsync());
+                    var dependencyVersion = dependencyJson.RootElement.EnumerateArray().FirstOrDefault();
+                    if (dependencyVersion.ValueKind == JsonValueKind.Undefined) continue;
+                    var dependencyFile = dependencyVersion.GetProperty("files").EnumerateArray()
+                        .FirstOrDefault(f => f.TryGetProperty("primary", out var p) && p.GetBoolean());
+                    if (dependencyFile.ValueKind == JsonValueKind.Undefined)
+                        dependencyFile = dependencyVersion.GetProperty("files")[0];
+                    var dependencyName = Path.GetFileName(dependencyFile.GetProperty("filename").GetString() ?? "dependency.jar");
+                    var dependencyPath = Path.Combine(modsDir, dependencyName);
+                    if (File.Exists(dependencyPath)) continue;
+                    var dependencyUrl = dependencyFile.GetProperty("url").GetString();
+                    if (string.IsNullOrWhiteSpace(dependencyUrl)) continue;
+                    await File.WriteAllBytesAsync(dependencyPath, await Http.GetByteArrayAsync(dependencyUrl));
+                    installedFiles.Add(dependencyName);
+                }
+            }
+
+            ModsStatus.Text = $"Установлено файлов: {installedFiles.Count}. Папка: {modsDir}. При запуске VibeLauncher автоматически установит Fabric и откроет именно Fabric-профиль.";
         }
         catch (Exception ex) { ModsStatus.Text = "Не удалось установить мод: " + ex.Message; }
     }
