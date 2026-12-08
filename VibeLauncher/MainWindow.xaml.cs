@@ -3,6 +3,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
@@ -20,14 +21,14 @@ public partial class MainWindow : Window
     private readonly MinecraftLauncher _launcher;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
     private readonly string _dataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "VibeLauncher");
-    private readonly string _profilesFile;
     private readonly string _settingsFile;
     private LauncherSettings _settings = new();
-    private List<OfflineProfile> _profiles = [];
+    private MSession? _elySession;
+    private string? _elyClientToken;
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
     private bool _isNavigating;
-    private const string CurrentVersion = "0.4.1";
+    private const string CurrentVersion = "0.4.2";
     private bool _updatePromptShown;
 
     public MainWindow()
@@ -65,22 +66,17 @@ public partial class MainWindow : Window
         }
         _minecraftPath = new MinecraftPath(gameFolder);
         _launcher = new MinecraftLauncher(_minecraftPath);
-        _profilesFile = Path.Combine(_dataRoot, "profiles.json");
         CreateDesktopShortcut();
         Directory.CreateDirectory(_dataRoot);
-        LoadProfiles();
-        if (_profiles.Count == 0) { _profiles.Add(new OfflineProfile { Name = "Player" }); SaveProfiles(); }
-        AccountsList.ItemsSource = _profiles;
-        var selectedProfile = _profiles.FindIndex(p => p.Name.Equals(_settings.SelectedAccount, StringComparison.OrdinalIgnoreCase));
-        AccountsList.SelectedIndex = selectedProfile >= 0 ? selectedProfile : 0;
-        UsernameBox.Text = ((OfflineProfile)AccountsList.SelectedItem).Name;
-        AccountNameBox.Text = "Player";
+        UsernameBox.Text = "Войди через Ely.by";
+        ProfileLabel.Text = "●  Ely.by не подключён";
+        ElyAccountStatus.Text = "Не выполнен вход. Данные аккаунта не сохраняются между запусками лаунчера.";
         VersionFilterBox.SelectedIndex = _settings.VersionFilter switch { "Все версии" => 0, "Снапшоты" => 2, _ => 1 };
         ModLoaderBox.SelectedIndex = _settings.ModLoader switch { "forge" => 1, "neoforge" => 2, "quilt" => 3, _ => 0 };
         ModSearchBox.Text = _settings.ModSearch ?? "";
         var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
         if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.1 (https://github.com/smerk3r/vibelauncher)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.2 (https://github.com/smerk3r/vibelauncher)");
         CloseAfterPlayCheckBox.IsChecked = _settings.CloseAfterPlay;
         var ramIndex = RamComboBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(item => int.TryParse(item.Tag?.ToString(), out var mb) && mb == _settings.MaximumRamMb);
         RamComboBox.SelectedIndex = ramIndex >= 0 ? ramIndex : 2;
@@ -185,7 +181,7 @@ public partial class MainWindow : Window
         try
         {
             Directory.CreateDirectory(_dataRoot);
-            _settings.SelectedAccount = AccountsList.SelectedItem is OfflineProfile profile ? profile.Name : UsernameBox.Text.Trim();
+            _settings.SelectedAccount = _elySession?.Username;
             var selectedVersion = VersionBox.SelectedItem as string ?? VersionBox.Text;
             if (!string.IsNullOrWhiteSpace(selectedVersion)) _settings.SelectedVersion = selectedVersion;
             _settings.VersionFilter = (VersionFilterBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Релизы";
@@ -195,7 +191,6 @@ public partial class MainWindow : Window
             _settings.CloseAfterPlay = CloseAfterPlayCheckBox.IsChecked == true;
             if (RamComboBox.SelectedItem is ComboBoxItem ramItem && int.TryParse(ramItem.Tag?.ToString(), out var ramMb)) _settings.MaximumRamMb = ramMb;
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
-            SaveProfiles();
         }
         catch (Exception ex) { Debug.WriteLine("Не удалось сохранить настройки VibeLauncher: " + ex.Message); }
     }
@@ -209,36 +204,124 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LoadProfiles()
+    private async void LoginElyBy_Click(object sender, RoutedEventArgs e)
     {
-        try { if (File.Exists(_profilesFile)) _profiles = JsonSerializer.Deserialize<List<OfflineProfile>>(File.ReadAllText(_profilesFile)) ?? []; }
-        catch { _profiles = []; }
-    }
-    private void SaveProfiles()
-    {
-        Directory.CreateDirectory(_dataRoot);
-        File.WriteAllText(_profilesFile, JsonSerializer.Serialize(_profiles, new JsonSerializerOptions { WriteIndented = true }));
-    }
-    private void AddAccount_Click(object sender, RoutedEventArgs e)
-    {
-        var name = AccountNameBox.Text.Trim();
-        if (!ValidName(name)) { MessageBox.Show("Ник должен содержать 3–16 символов: латинские буквы, цифры или _.", "VibeLauncher"); return; }
-        if (_profiles.Any(p => p.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { MessageBox.Show("Такой профиль уже существует.", "VibeLauncher"); return; }
-        _profiles.Add(new OfflineProfile { Name = name });
-        SaveProfiles();
-        _settings.SelectedAccount = name;
-        AccountsList.Items.Refresh();
-        AccountsList.SelectedIndex = _profiles.Count - 1;
-    }
-    private void AccountsList_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (AccountsList.SelectedItem is OfflineProfile profile)
+        var login = ElyLoginBox.Text.Trim();
+        var password = ElyPasswordBox.Password;
+        var totp = ElyTotpBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
         {
-            UsernameBox.Text = profile.Name;
-            ProfileLabel.Text = "●  " + profile.Name;
-            _settings.SelectedAccount = profile.Name;
+            MessageBox.Show("Введи email/ник и пароль от Ely.by.", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        ElyLoginButton.IsEnabled = false;
+        ElyAccountStatus.Text = "Подключаемся к Ely.by...";
+        try
+        {
+            var clientToken = _elyClientToken ??= Guid.NewGuid().ToString("N");
+            var payload = new
+            {
+                username = login,
+                password = string.IsNullOrWhiteSpace(totp) ? password : password + ":" + totp,
+                clientToken,
+                requestUser = true
+            };
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://authserver.ely.by/auth/authenticate")
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+            using var response = await Http.SendAsync(request);
+            var body = await response.Content.ReadAsStringAsync();
+            using var json = JsonDocument.Parse(body);
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = json.RootElement.TryGetProperty("errorMessage", out var message)
+                    ? message.GetString()
+                    : json.RootElement.TryGetProperty("error", out var code) ? code.GetString() : "Не удалось войти.";
+                if (error?.Contains("two factor", StringComparison.OrdinalIgnoreCase) == true)
+                    error = "Для аккаунта включена 2FA. Введи код в поле «Код 2FA» и нажми вход ещё раз.";
+                ElyAccountStatus.Text = error ?? "Ошибка авторизации Ely.by.";
+                MessageBox.Show(ElyAccountStatus.Text, "Ely.by", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            var root = json.RootElement;
+            var accessToken = root.GetProperty("accessToken").GetString();
+            var profile = root.GetProperty("selectedProfile");
+            var uuid = profile.GetProperty("id").GetString();
+            var playerName = profile.GetProperty("name").GetString();
+            if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(playerName))
+                throw new InvalidDataException("Ely.by вернул неполные данные игрового профиля.");
+
+            _elySession = new MSession(playerName, accessToken, uuid);
+            UsernameBox.Text = playerName;
+            ProfileLabel.Text = "●  Ely.by: " + playerName;
+            ElyAccountStatus.Text = "Успешный вход: " + playerName + ". Пароль не сохранён.";
+            ElyLogoutButton.IsEnabled = true;
+            ElyPasswordBox.Clear();
+            ElyTotpBox.Clear();
+            SaveCurrentState();
+        }
+        catch (JsonException)
+        {
+            ElyAccountStatus.Text = "Ely.by вернул некорректный ответ. Попробуй позже.";
+        }
+        catch (Exception ex)
+        {
+            ElyAccountStatus.Text = "Ошибка входа: " + ex.Message;
+        }
+        finally
+        {
+            ElyLoginButton.IsEnabled = true;
         }
     }
+
+    private void LogoutElyBy_Click(object sender, RoutedEventArgs e)
+    {
+        _elySession = null;
+        _elyClientToken = null;
+        UsernameBox.Text = "Войди через Ely.by";
+        ProfileLabel.Text = "●  Ely.by не подключён";
+        ElyAccountStatus.Text = "Выход выполнен.";
+        ElyLogoutButton.IsEnabled = false;
+        SaveCurrentState();
+    }
+
+    private async Task<string> EnsureAuthlibInjectorAsync()
+    {
+        Directory.CreateDirectory(_dataRoot);
+        var injectorPath = Path.Combine(_dataRoot, "authlib-injector.jar");
+        if (File.Exists(injectorPath) && new FileInfo(injectorPath).Length > 50_000)
+            return injectorPath;
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/yushijinhun/authlib-injector/releases/latest");
+        request.Headers.UserAgent.ParseAdd("VibeLauncher/" + CurrentVersion);
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        using var response = await Http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var release = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var assets = release.RootElement.GetProperty("assets");
+        string? downloadUrl = null;
+        foreach (var asset in assets.EnumerateArray())
+        {
+            var name = asset.GetProperty("name").GetString() ?? "";
+            if (name.Contains("authlib-injector", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            {
+                downloadUrl = asset.GetProperty("browser_download_url").GetString();
+                if (!string.IsNullOrWhiteSpace(downloadUrl)) break;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(downloadUrl))
+            throw new InvalidOperationException("Не найден JAR-файл authlib-injector в последнем релизе.");
+        using var jarResponse = await Http.GetAsync(downloadUrl);
+        jarResponse.EnsureSuccessStatusCode();
+        var bytes = await jarResponse.Content.ReadAsByteArrayAsync();
+        if (bytes.Length < 50_000) throw new InvalidDataException("Загруженный authlib-injector выглядит повреждённым.");
+        await File.WriteAllBytesAsync(injectorPath, bytes);
+        return injectorPath;
+    }
+
     private static bool ValidName(string name) => name.Length is >= 3 and <= 16 && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     private async void RefreshButton_Click(object sender, RoutedEventArgs e)
@@ -288,8 +371,13 @@ public partial class MainWindow : Window
 
     private async void PlayButton_Click(object sender, RoutedEventArgs e)
     {
-        var username = UsernameBox.Text.Trim();
+        var username = _elySession?.Username ?? "";
         var gameVersion = VersionBox.Text.Trim();
+        if (_elySession is null)
+        {
+            MessageBox.Show("Сначала войди в настоящий аккаунт Ely.by во вкладке «Аккаунты». Офлайн-профили отключены.", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         var loader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.ToLowerInvariant() ?? "fabric";
         if (!ValidName(username)) { MessageBox.Show("Никнейм должен содержать 3–16 символов: латинские буквы, цифры или _.", "VibeLauncher"); return; }
         if (string.IsNullOrWhiteSpace(gameVersion)) { MessageBox.Show("Выбери версию Minecraft.", "VibeLauncher"); return; }
@@ -308,10 +396,13 @@ public partial class MainWindow : Window
             StatusText.Text = "Устанавливаем Fabric Loader...";
             var fabricProfile = await InstallFabricLoaderAsync(gameVersion);
 
+            StatusText.Text = "Подготавливаем авторизацию Ely.by...";
+            var injectorPath = await EnsureAuthlibInjectorAsync();
             var options = new MLaunchOption
             {
-                Session = MSession.CreateOfflineSession(username),
+                Session = _elySession,
                 MaximumRamMb = _settings.MaximumRamMb,
+                ExtraJvmArguments = new[] { MArgument.FromCommandLine($"-javaagent:\"{injectorPath}\"=ely.by") },
                 GameLauncherName = "VibeLauncher",
                 GameLauncherVersion = CurrentVersion
             };
@@ -698,7 +789,6 @@ public sealed class LauncherSettings
     public int MaximumRamMb { get; set; } = 4096;
 }
 
-public sealed class OfflineProfile { public string Name { get; set; } = "Player"; }
 public sealed class ModrinthProject
 {
     public string Id { get; set; } = "";
