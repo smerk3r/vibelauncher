@@ -24,11 +24,11 @@ public partial class MainWindow : Window
     private readonly string _settingsFile;
     private LauncherSettings _settings = new();
     private MSession? _elySession;
-    private string? _elyClientToken;
+    private StoriesWindow? _storiesWindow;
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
     private bool _isNavigating;
-    private const string CurrentVersion = "0.4.2";
+    private const string CurrentVersion = "0.4.3";
     private bool _updatePromptShown;
 
     public MainWindow()
@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         ModSearchBox.Text = _settings.ModSearch ?? "";
         var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
         if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.2 (https://github.com/smerk3r/vibelauncher)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.3 (https://github.com/smerk3r/vibelauncher)");
         CloseAfterPlayCheckBox.IsChecked = _settings.CloseAfterPlay;
         var ramIndex = RamComboBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(item => int.TryParse(item.Tag?.ToString(), out var mb) && mb == _settings.MaximumRamMb);
         RamComboBox.SelectedIndex = ramIndex >= 0 ? ramIndex : 2;
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         MainTabs.BeginAnimation(UIElement.OpacityProperty, fadeOut);
     }
     private void HomeNav_Click(object s, RoutedEventArgs e) => Navigate(0, "Добро пожаловать!", "Твой Minecraft начинается здесь.");
-    private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Вход и управление настоящим аккаунтом Ely.by.");
+    private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Безопасный вход через браузер Ely.by.");
     private void ModsNav_Click(object s, RoutedEventArgs e) => Navigate(2, "Моды", "Каталог проектов Modrinth.");
     private void PacksNav_Click(object s, RoutedEventArgs e) => Navigate(3, "Сборки", "Импортируй Modrinth modpack в отдельный экземпляр.");
     private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Локальные PNG-скины и предпросмотр.");
@@ -204,83 +204,43 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void LoginElyBy_Click(object sender, RoutedEventArgs e)
+    private void LoginElyBy_Click(object sender, RoutedEventArgs e)
     {
-        var login = ElyLoginBox.Text.Trim();
-        var password = ElyPasswordBox.Password;
-        var totp = ElyTotpBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
-        {
-            MessageBox.Show("Введи email/ник и пароль от Ely.by.", "VibeLauncher", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        ElyLoginButton.IsEnabled = false;
-        ElyAccountStatus.Text = "Подключаемся к Ely.by...";
         try
         {
-            var clientToken = _elyClientToken ??= Guid.NewGuid().ToString("N");
-            var payload = new
+            if (_storiesWindow is null || !_storiesWindow.IsVisible)
             {
-                username = login,
-                password = string.IsNullOrWhiteSpace(totp) ? password : password + ":" + totp,
-                clientToken,
-                requestUser = true
-            };
-            using var request = new HttpRequestMessage(HttpMethod.Post, "https://authserver.ely.by/auth/authenticate")
-            {
-                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
-            };
-            using var response = await Http.SendAsync(request);
-            var body = await response.Content.ReadAsStringAsync();
-            using var json = JsonDocument.Parse(body);
-            if (!response.IsSuccessStatusCode)
-            {
-                var error = json.RootElement.TryGetProperty("errorMessage", out var message)
-                    ? message.GetString()
-                    : json.RootElement.TryGetProperty("error", out var code) ? code.GetString() : "Не удалось войти.";
-                if (error?.Contains("two factor", StringComparison.OrdinalIgnoreCase) == true)
-                    error = "Для аккаунта включена 2FA. Введи код в поле «Код 2FA» и нажми вход ещё раз.";
-                ElyAccountStatus.Text = error ?? "Ошибка авторизации Ely.by.";
-                MessageBox.Show(ElyAccountStatus.Text, "Ely.by", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
+                _storiesWindow = new StoriesWindow();
+                _storiesWindow.Owner = this;
+                _storiesWindow.Show();
             }
-
-            var root = json.RootElement;
-            var accessToken = root.GetProperty("accessToken").GetString();
-            var profile = root.GetProperty("selectedProfile");
-            var uuid = profile.GetProperty("id").GetString();
-            var playerName = profile.GetProperty("name").GetString();
-            if (string.IsNullOrWhiteSpace(accessToken) || string.IsNullOrWhiteSpace(uuid) || string.IsNullOrWhiteSpace(playerName))
-                throw new InvalidDataException("Ely.by вернул неполные данные игрового профиля.");
-
-            _elySession = new MSession(playerName, accessToken, uuid);
-            UsernameBox.Text = playerName;
-            ProfileLabel.Text = "●  Ely.by: " + playerName;
-            ElyAccountStatus.Text = "Успешный вход: " + playerName + ". Пароль не сохранён.";
-            ElyLogoutButton.IsEnabled = true;
-            ElyPasswordBox.Clear();
-            ElyTotpBox.Clear();
-            SaveCurrentState();
-        }
-        catch (JsonException)
-        {
-            ElyAccountStatus.Text = "Ely.by вернул некорректный ответ. Попробуй позже.";
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "https://account.ely.by/",
+                UseShellExecute = true
+            });
+            ElyAccountStatus.Text = "Открыт браузер Ely.by. После выбора аккаунта и подтверждения сайт должен вернуть результат через OAuth. Для автоматической проверки нужен Client ID приложения.";
         }
         catch (Exception ex)
         {
-            ElyAccountStatus.Text = "Ошибка входа: " + ex.Message;
+            ElyAccountStatus.Text = "Не удалось открыть браузер: " + ex.Message;
         }
-        finally
-        {
-            ElyLoginButton.IsEnabled = true;
-        }
+    }
+
+    private void CompleteElyByOAuthLogin(string playerName, string accessToken, string uuid)
+    {
+        _elySession = new MSession(playerName, accessToken, uuid);
+        UsernameBox.Text = playerName;
+        ProfileLabel.Text = "●  Ely.by: " + playerName;
+        ElyAccountStatus.Text = "Вы зарегистрировались и подтвердили аккаунт: " + playerName;
+        ElyLogoutButton.IsEnabled = true;
+        _storiesWindow?.CompleteLogin(playerName);
+        SaveCurrentState();
     }
 
     private void LogoutElyBy_Click(object sender, RoutedEventArgs e)
     {
         _elySession = null;
-        _elyClientToken = null;
         UsernameBox.Text = "Войди через Ely.by";
         ProfileLabel.Text = "●  Ely.by не подключён";
         ElyAccountStatus.Text = "Выход выполнен.";
