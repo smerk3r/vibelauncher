@@ -27,6 +27,8 @@ public partial class MainWindow : Window
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
     private bool _isNavigating;
+    private const string CurrentVersion = "0.4.0";
+    private bool _updatePromptShown;
 
     public MainWindow()
     {
@@ -34,7 +36,7 @@ public partial class MainWindow : Window
         _settingsFile = Path.Combine(_dataRoot, "settings.json");
         _settings = LoadSettings();
         Closing += (_, _) => SaveCurrentState();
-        Loaded += async (_, _) => { await LoadModCatalogAsync(); await RefreshVersionsOnStartupAsync(); };
+        Loaded += async (_, _) => { await Task.Delay(1000); await CheckForUpdatesAsync(); await LoadModCatalogAsync(); await RefreshVersionsOnStartupAsync(); };
         var firstRunFile = Path.Combine(_dataRoot, "first-run.json");
         if (!File.Exists(firstRunFile))
         {
@@ -78,9 +80,36 @@ public partial class MainWindow : Window
         ModSearchBox.Text = _settings.ModSearch ?? "";
         var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
         if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.2 (https://github.com/smerk3r/vibelauncher)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.0 (https://github.com/smerk3r/vibelauncher)");
     }
 
+
+    private async Task CheckForUpdatesAsync()
+    {
+        if (_updatePromptShown) return;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/smerk3r/vibelauncher/releases/latest");
+            request.Headers.UserAgent.ParseAdd("VibeLauncher/" + CurrentVersion);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            using var response = await Http.SendAsync(request);
+            if (!response.IsSuccessStatusCode) return; // No published release yet.
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var tag = document.RootElement.TryGetProperty("tag_name", out var tagValue) ? tagValue.GetString() : null;
+            var url = document.RootElement.TryGetProperty("html_url", out var urlValue) ? urlValue.GetString() : null;
+            var notes = document.RootElement.TryGetProperty("body", out var bodyValue) ? bodyValue.GetString() : "";
+            if (string.IsNullOrWhiteSpace(tag) || !Version.TryParse(tag.TrimStart('v', 'V'), out var latest) ||
+                !Version.TryParse(CurrentVersion, out var current) || latest <= current) return;
+            _updatePromptShown = true;
+            var dialog = new UpdateNoticeWindow(tag, notes ?? "", url ?? "https://github.com/smerk3r/vibelauncher/releases/latest")
+            { Owner = this };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("Проверка обновлений VibeLauncher не удалась: " + ex.Message);
+        }
+    }
 
     private void CreateDesktopShortcut()
     {
@@ -132,7 +161,7 @@ public partial class MainWindow : Window
     private void UpdatesNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Обновления", "Следи за новостями и обновлениями VibeLauncher в Telegram.");
     private void HelpTelegram_Click(object sender, RoutedEventArgs e)
     {
-        Process.Start(new ProcessStartInfo("https://t.me/vibecoderbaza") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo("https://t.me/vibeGXbaza") { UseShellExecute = true });
     }
 
     private LauncherSettings LoadSettings()
@@ -268,7 +297,7 @@ public partial class MainWindow : Window
                 Session = MSession.CreateOfflineSession(username),
                 MaximumRamMb = 4096,
                 GameLauncherName = "VibeLauncher",
-                GameLauncherVersion = "0.3.0"
+                GameLauncherVersion = CurrentVersion
             };
             StatusText.Text = $"Запуск Minecraft {gameVersion} с Fabric...";
             var process = await _launcher.BuildProcessAsync(fabricProfile, options);
@@ -504,7 +533,7 @@ public partial class MainWindow : Window
             }
 
             ModsStatus.Text = $"Получаем версию {project.Title} для Minecraft {gameVersion}...";
-            var query = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(project.Id) + "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
+            var query = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(project.Id) + "/version?loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") + "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
             using var response = await Http.GetAsync(query);
             response.EnsureSuccessStatusCode();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
@@ -537,7 +566,7 @@ public partial class MainWindow : Window
                     var dependencyId = projectIdElement.GetString();
                     if (string.IsNullOrWhiteSpace(dependencyId) || dependencyId == project.Id) continue;
                     var dependencyVersionUrl = "https://api.modrinth.com/v2/project/" + Uri.EscapeDataString(dependencyId) +
-                        "/version?loaders=" + Uri.EscapeDataString("[\"fabric\"]") +
+                        "/version?loaders=" + Uri.EscapeDataString("[\"" + loader + "\"]") +
                         "&game_versions=" + Uri.EscapeDataString("[\"" + gameVersion + "\"]");
                     using var dependencyResponse = await Http.GetAsync(dependencyVersionUrl);
                     dependencyResponse.EnsureSuccessStatusCode();
@@ -558,7 +587,7 @@ public partial class MainWindow : Window
                 }
             }
 
-            ModsStatus.Text = $"Установлено файлов: {installedFiles.Count}. Папка: {modsDir}. При запуске VibeLauncher автоматически установит Fabric и откроет именно Fabric-профиль.";
+            ModsStatus.Text = $"Установлено файлов: {installedFiles.Count}. Папка: {modsDir}. Для запуска выбери тот же загрузчик и версию Minecraft, что указаны при установке мода.";
         }
         catch (Exception ex) { ModsStatus.Text = "Не удалось установить мод: " + ex.Message; }
     }
