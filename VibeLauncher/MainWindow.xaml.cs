@@ -153,7 +153,7 @@ public partial class MainWindow : Window
         MainTabs.BeginAnimation(UIElement.OpacityProperty, fadeOut);
     }
     private void HomeNav_Click(object s, RoutedEventArgs e) => Navigate(0, "Добро пожаловать!", "Твой Minecraft начинается здесь.");
-    private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Управление локальными игровыми профилями.");
+    private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Вход и управление настоящим аккаунтом Ely.by.");
     private void ModsNav_Click(object s, RoutedEventArgs e) => Navigate(2, "Моды", "Каталог проектов Modrinth.");
     private void PacksNav_Click(object s, RoutedEventArgs e) => Navigate(3, "Сборки", "Импортируй Modrinth modpack в отдельный экземпляр.");
     private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Локальные PNG-скины и предпросмотр.");
@@ -379,7 +379,6 @@ public partial class MainWindow : Window
             return;
         }
         var loader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString()?.ToLowerInvariant() ?? "fabric";
-        if (!ValidName(username)) { MessageBox.Show("Никнейм должен содержать 3–16 символов: латинские буквы, цифры или _.", "VibeLauncher"); return; }
         if (string.IsNullOrWhiteSpace(gameVersion)) { MessageBox.Show("Выбери версию Minecraft.", "VibeLauncher"); return; }
         if (loader != "fabric")
         {
