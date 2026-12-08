@@ -28,7 +28,7 @@ public partial class MainWindow : Window
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
     private bool _isNavigating;
-    private const string CurrentVersion = "0.4.3";
+    private const string CurrentVersion = "0.4.4";
     private bool _updatePromptShown;
 
     public MainWindow()
@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         ModSearchBox.Text = _settings.ModSearch ?? "";
         var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
         if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.3 (https://github.com/smerk3r/vibelauncher)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.4 (https://github.com/smerk3r/vibelauncher)");
         CloseAfterPlayCheckBox.IsChecked = _settings.CloseAfterPlay;
         var ramIndex = RamComboBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(item => int.TryParse(item.Tag?.ToString(), out var mb) && mb == _settings.MaximumRamMb);
         RamComboBox.SelectedIndex = ramIndex >= 0 ? ramIndex : 2;
@@ -156,7 +156,7 @@ public partial class MainWindow : Window
     private void AccountsNav_Click(object s, RoutedEventArgs e) => Navigate(1, "Аккаунты", "Безопасный вход через браузер Ely.by.");
     private void ModsNav_Click(object s, RoutedEventArgs e) => Navigate(2, "Моды", "Каталог проектов Modrinth.");
     private void PacksNav_Click(object s, RoutedEventArgs e) => Navigate(3, "Сборки", "Импортируй Modrinth modpack в отдельный экземпляр.");
-    private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Локальные PNG-скины и предпросмотр.");
+    private void SkinsNav_Click(object s, RoutedEventArgs e) => Navigate(4, "Скины", "Выбирай и применяй скины через официальный каталог Ely.by.");
     private void SettingsNav_Click(object s, RoutedEventArgs e) => Navigate(5, "Настройки", "Параметры VibeLauncher.");
     private void HelpNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Помочь нам", "Поддержи VibeLauncher подпиской на наш Telegram-канал.");
     private void UpdatesNav_Click(object s, RoutedEventArgs e) => Navigate(6, "Обновления", "Следи за новостями и обновлениями VibeLauncher в Telegram.");
@@ -711,30 +711,19 @@ public partial class MainWindow : Window
         catch (Exception ex) { PackStatus.Text = "Ошибка импорта: " + ex.Message; }
     }
 
-    private void UploadSkin_Click(object sender, RoutedEventArgs e)
+    private void OpenElySkins_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog { Filter = "PNG skin (*.png)|*.png", Title = "Выбери PNG-скин Minecraft" };
-        if (dialog.ShowDialog() != true) return;
         try
         {
-            var folder = Path.Combine(_dataRoot, "Skins");
-            Directory.CreateDirectory(folder);
-            var name = ValidName(UsernameBox.Text.Trim()) ? UsernameBox.Text.Trim() : "Player";
-            var dest = Path.Combine(folder, name + ".png");
-            File.Copy(dialog.FileName, dest, true);
-            var image = new BitmapImage();
-            image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.UriSource = new Uri(dest); image.EndInit(); image.Freeze();
-            SkinImage.Source = image;
-            SkinStatus.Text = $"Скин сохранён локально: {dest}";
+            Process.Start(new ProcessStartInfo("https://ely.by/skins") { UseShellExecute = true });
+            SkinStatus.Text = "Открыт официальный каталог Ely.by. Выбери скин и нажми галочку на его карточке.";
         }
-        catch (Exception ex) { SkinStatus.Text = "Не удалось загрузить PNG: " + ex.Message; }
+        catch (Exception ex)
+        {
+            SkinStatus.Text = "Не удалось открыть каталог Ely.by: " + ex.Message;
+        }
     }
-    private void OpenSkinFolder_Click(object sender, RoutedEventArgs e)
-    {
-        var folder = Path.Combine(_dataRoot, "Skins");
-        Directory.CreateDirectory(folder);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", folder) { UseShellExecute = true });
-    }
+
 }
 public sealed class LauncherSettings
 {
