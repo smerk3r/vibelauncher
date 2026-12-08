@@ -4,7 +4,46 @@
  Title="VibeLauncher" Height="790" Width="1240" MinHeight="700" MinWidth="1050"
  WindowStartupLocation="CenterScreen" Background="#100D18" Foreground="#F5F0FF">
  <Window.Resources>
-  <Style TargetType="Button"><Setter Property="Foreground" Value="#F5F0FF"/><Setter Property="Background" Value="#30213F"/><Setter Property="BorderBrush" Value="#49365F"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Padding" Value="14,10"/><Setter Property="FontSize" Value="13"/><Setter Property="Cursor" Value="Hand"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Border x:Name="ButtonSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border><ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ButtonSurface" Property="Background" Value="#493064"/><Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#8B5CF6"/></Trigger><Trigger Property="IsPressed" Value="True"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.82"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.45"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#F5F0FF"/>
+   <Setter Property="Background" Value="#30213F"/>
+   <Setter Property="BorderBrush" Value="#57406F"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="15,10"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="RenderTransformOrigin" Value="0.5,0.5"/>
+   <Setter Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX="1" ScaleY="1"/></Setter.Value></Setter>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="6" Padding="{TemplateBinding Padding}">
+       <Border.Effect><DropShadowEffect x:Name="ButtonGlow" Color="#9B6BFF" BlurRadius="10" ShadowDepth="0" Opacity="0.10"/></Border.Effect>
+       <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True">
+        <Setter TargetName="ButtonSurface" Property="Background" Value="#50366F"/>
+        <Setter TargetName="ButtonSurface" Property="BorderBrush" Value="#B58AFF"/>
+        <Setter TargetName="ButtonSurface" Property="Effect"><Setter.Value><DropShadowEffect Color="#A879FF" BlurRadius="18" ShadowDepth="0" Opacity="0.42"/></Setter.Value></Setter>
+       </Trigger>
+       <Trigger Property="IsPressed" Value="True">
+        <Setter TargetName="ButtonSurface" Property="Background" Value="#39244F"/>
+        <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.88"/>
+       </Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="ButtonSurface" Property="Opacity" Value="0.42"/></Trigger>
+       <EventTrigger RoutedEvent="Mouse.MouseEnter">
+        <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1.025" Duration="0:0:0.14"/><DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1.025" Duration="0:0:0.14"/></Storyboard></BeginStoryboard>
+       </EventTrigger>
+       <EventTrigger RoutedEvent="Mouse.MouseLeave">
+        <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.16"/><DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.16"/></Storyboard></BeginStoryboard>
+       </EventTrigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
   <Style TargetType="TextBox"><Setter Property="Background" Value="#211B31"/><Setter Property="Foreground" Value="White"/><Setter Property="BorderBrush" Value="#514066"/><Setter Property="Padding" Value="12,10"/><Setter Property="FontSize" Value="14"/></Style>
   <Style TargetType="ComboBox">
    <Setter Property="Background" Value="#241B35"/><Setter Property="Foreground" Value="#F5F0FF"/>
@@ -35,7 +74,7 @@
      <Button Content="⚙   Настройки" HorizontalContentAlignment="Left" Margin="0,3" Click="SettingsNav_Click"/>
      <Button Content="♡   Помочь нам" HorizontalContentAlignment="Left" Margin="0,3" Click="HelpNav_Click"/>
     </StackPanel>
-    <StackPanel DockPanel.Dock="Bottom"><Button Content="↻   Обновления" HorizontalContentAlignment="Left" Margin="0,0,0,14" Background="#30213F" Click="UpdatesNav_Click"/><TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#A89ABF" FontSize="10"/><TextBlock Text="VibeLauncher 0.4.0" Foreground="#8F7EA7" FontSize="11" Margin="0,5,0,0"/></StackPanel>
+    <StackPanel DockPanel.Dock="Bottom"><Button Content="↻   Обновления" HorizontalContentAlignment="Left" Margin="0,0,0,14" Background="#30213F" Click="UpdatesNav_Click"/><TextBlock Text="MINECRAFT JAVA EDITION" Foreground="#A89ABF" FontSize="10"/><TextBlock Text="VibeLauncher 0.4.1" Foreground="#8F7EA7" FontSize="11" Margin="0,5,0,0"/></StackPanel>
    </DockPanel>
   </Border>
   <Grid Grid.Column="1" Margin="30,26,30,24">
