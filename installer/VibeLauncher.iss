@@ -1,5 +1,5 @@
 #define AppName "VibeLauncher"
-#define AppVersion "0.4.0"
+#define AppVersion "0.4.2"
 #define AppPublisher "VibeLauncher Team"
 #define AppExe "VibeLauncher.exe"
 
