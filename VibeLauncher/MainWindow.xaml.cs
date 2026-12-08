@@ -27,7 +27,7 @@ public partial class MainWindow : Window
     private List<ModrinthProject> _foundMods = [];
     private List<string> _allVersionIds = [];
     private bool _isNavigating;
-    private const string CurrentVersion = "0.4.0";
+    private const string CurrentVersion = "0.4.1";
     private bool _updatePromptShown;
 
     public MainWindow()
@@ -80,7 +80,12 @@ public partial class MainWindow : Window
         ModSearchBox.Text = _settings.ModSearch ?? "";
         var categoryIndex = ModCategoryBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(x => (x.Tag?.ToString() ?? "") == (_settings.ModCategory ?? ""));
         if (categoryIndex >= 0) ModCategoryBox.SelectedIndex = categoryIndex;
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.0 (https://github.com/smerk3r/vibelauncher)");
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("VibeLauncher/0.4.1 (https://github.com/smerk3r/vibelauncher)");
+        CloseAfterPlayCheckBox.IsChecked = _settings.CloseAfterPlay;
+        var ramIndex = RamComboBox.Items.Cast<ComboBoxItem>().ToList().FindIndex(item => int.TryParse(item.Tag?.ToString(), out var mb) && mb == _settings.MaximumRamMb);
+        RamComboBox.SelectedIndex = ramIndex >= 0 ? ramIndex : 2;
+        UpdateRamInfo();
+        RamComboBox.SelectionChanged += (_, _) => UpdateRamInfo();
     }
 
 
@@ -187,10 +192,21 @@ public partial class MainWindow : Window
             _settings.ModLoader = (ModLoaderBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "fabric";
             _settings.ModSearch = ModSearchBox.Text;
             _settings.ModCategory = (ModCategoryBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
+            _settings.CloseAfterPlay = CloseAfterPlayCheckBox.IsChecked == true;
+            if (RamComboBox.SelectedItem is ComboBoxItem ramItem && int.TryParse(ramItem.Tag?.ToString(), out var ramMb)) _settings.MaximumRamMb = ramMb;
             File.WriteAllText(_settingsFile, JsonSerializer.Serialize(_settings, new JsonSerializerOptions { WriteIndented = true }));
             SaveProfiles();
         }
         catch (Exception ex) { Debug.WriteLine("Не удалось сохранить настройки VibeLauncher: " + ex.Message); }
+    }
+
+    private void UpdateRamInfo()
+    {
+        if (RamComboBox.SelectedItem is ComboBoxItem item && int.TryParse(item.Tag?.ToString(), out var mb))
+        {
+            var availableGb = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024d / 1024d / 1024d;
+            RamInfoText.Text = $"Выбрано: {mb / 1024d:0.#} ГБ • доступно системе примерно {availableGb:0.#} ГБ";
+        }
     }
 
     private void LoadProfiles()
@@ -295,7 +311,7 @@ public partial class MainWindow : Window
             var options = new MLaunchOption
             {
                 Session = MSession.CreateOfflineSession(username),
-                MaximumRamMb = 4096,
+                MaximumRamMb = _settings.MaximumRamMb,
                 GameLauncherName = "VibeLauncher",
                 GameLauncherVersion = CurrentVersion
             };
@@ -303,6 +319,7 @@ public partial class MainWindow : Window
             var process = await _launcher.BuildProcessAsync(fabricProfile, options);
             process.Start();
             StatusText.Text = $"Minecraft запущен с Fabric: {fabricProfile}";
+            if (_settings.CloseAfterPlay) Close();
         }
         catch (Exception ex)
         {
@@ -677,6 +694,8 @@ public sealed class LauncherSettings
     public string ModLoader { get; set; } = "fabric";
     public string? ModSearch { get; set; } = "";
     public string? ModCategory { get; set; } = "";
+    public bool CloseAfterPlay { get; set; } = false;
+    public int MaximumRamMb { get; set; } = 4096;
 }
 
 public sealed class OfflineProfile { public string Name { get; set; } = "Player"; }
