@@ -48,6 +48,19 @@ public partial class StoriesWindow : Window
         }
     }
 
+    public async void CompleteLogin(string playerName)
+    {
+        StoryCategory.Text = "ELY.BY • ПОДТВЕРЖДЕНО";
+        StoryTitle.Text = "Вы зарегистрировались!";
+        StoryBody.Text = $"Аккаунт {playerName} успешно подтверждён. Возвращаем тебя в VibeLauncher...";
+        StoryCounter.Text = "✓";
+        StoryProgress.Value = _stories.Count;
+        await System.Threading.Tasks.Task.Delay(1100);
+        BeginAnimation(OpacityProperty, new DoubleAnimation(1, 0, TimeSpan.FromMilliseconds(260)));
+        await System.Threading.Tasks.Task.Delay(280);
+        Close();
+    }
+
     private void Previous_Click(object sender, RoutedEventArgs e) => ShowStory(_index - 1, true);
     private void Next_Click(object sender, RoutedEventArgs e) => ShowStory(_index + 1, true);
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
